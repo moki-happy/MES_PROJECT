@@ -1,0 +1,23 @@
+# secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# logs
+*.log
+logs/
+
+# local db/data
+*.db
+*.sqlite3
+
+# big folders (likely)
+gpt-oss-20b/
+scada/

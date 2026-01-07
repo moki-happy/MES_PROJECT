@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+
+{% block title %}대시보드 - MES{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+  <h2 class="mb-4">📊 생산 대시보드</h2>
+  
+  <!-- KPI 카드 -->
+  <div class="row mb-4">
+    <div class="col-md-3">
+      <div class="card text-center border-primary">
+        <div class="card-body">
+          <h6 class="card-subtitle mb-2 text-muted">총 작업지시</h6>
+          <h2 class="card-title text-primary">{{ kpi.total_orders }}</h2>
+          <small class="text-muted">건</small>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card text-center border-success">
+        <div class="card-body">
+          <h6 class="card-subtitle mb-2 text-muted">완료</h6>
+          <h2 class="card-title text-success">{{ kpi.completed_orders }}</h2>
+          <small class="text-muted">{{ kpi.completion_rate }}%</small>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-2">
+      <div class="card text-center border-warning">
+        <div class="card-body">
+          <h6 class="card-subtitle mb-2 text-muted">진행중</h6>
+          <h2 class="card-title text-warning">{{ kpi.in_progress }}</h2>
+          <small class="text-muted">건</small>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-2">
+      <div class="card text-center border-info">
+        <div class="card-body">
+          <h6 class="card-subtitle mb-2 text-muted">평균 편차율</h6>
+          <h2 class="card-title text-info">{{ kpi.avg_deviation_rate }}%</h2>
+          <small class="text-muted">표준시간 대비</small>
+        </div>
+      </div>
+    </div>
+      <div class="col-md-2">
+      <div class="card text-center border-info">
+        <div class="card-body">
+          <h6 class="card-subtitle mb-2 text-muted">예측 생산량</h6>
+          <h2 class="card-title text-info">{{ prediction.predicted_production_qty }}</h2>
+          <small class="text-muted">{{ prediction.target_date }}</small>
+        </div>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  
+
+  <!-- 차트 행 1 -->
+  <div class="row mb-4">
+    <!-- 제품별 생산 현황 -->
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header bg-primary text-white">
+          <h5 class="mb-0">📦 제품별 작업지시 건수</h5>
+        </div>
+        <div class="card-body">
+          <canvas id="productChart" height="250"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- 상태별 분포 -->
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header bg-success text-white">
+          <h5 class="mb-0">📋 작업지시 상태 분포</h5>
+        </div>
+        <div class="card-body">
+          <canvas id="statusChart" height="250"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 차트 행 2 -->
+  <div class="row mb-4">
+    <!-- 공정별 평균 작업시간 -->
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header bg-warning text-dark">
+          <h5 class="mb-0">⚙️ 공정별 평균 작업시간</h5>
+        </div>
+        <div class="card-body">
+          <canvas id="operationChart" height="250"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- 설비별 가동 현황 -->
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header bg-info text-white">
+          <h5 class="mb-0">🏭 설비별 작업 건수 (Top 10)</h5>
+        </div>
+        <div class="card-body">
+          <canvas id="equipmentChart" height="250"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 차트 행 3 -->
+  <div class="row mb-4">
+    <!-- 일별 생산량 추이 -->
+    <div class="col-md-8">
+      <div class="card">
+        <div class="card-header bg-secondary text-white">
+          <h5 class="mb-0">📈 일별 생산량 추이 (최근 30일)</h5>
+        </div>
+        <div class="card-body">
+          <canvas id="dailyChart" height="200"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- 편차율 분포 -->
+    <div class="col-md-4">
+      <div class="card">
+        <div class="card-header bg-danger text-white">
+          <h5 class="mb-0">📊 작업시간 편차율 분포</h5>
+        </div>
+        <div class="card-body">
+          <canvas id="deviationChart" height="200"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 새로고침 버튼 -->
+  <div class="row mb-4">
+    <div class="col-12 text-center">
+      <button class="btn btn-primary btn-lg" onclick="location.reload()">
+        🔄 새로고침
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<!-- Chart.js 라이브러리 -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<script>
+// 차트 공통 옵션
+const commonOptions = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: {
+    legend: {
+      display: true,
+      position: 'top',
+    }
+  }
+};
+
+// 1. 제품별 작업지시 건수 (막대 차트)
+const productCtx = document.getElementById('productChart').getContext('2d');
+new Chart(productCtx, {
+  type: 'bar',
+  data: {
+    labels: {{ product_chart.labels | tojson }},
+    datasets: [{
+      label: '작업지시 건수',
+      data: {{ product_chart.data | tojson }},
+      backgroundColor: 'rgba(54, 162, 235, 0.6)',
+      borderColor: 'rgba(54, 162, 235, 1)',
+      borderWidth: 1
+    }]
+  },
+  options: {
+    ...commonOptions,
+    scales: {
+      y: {
+        beginAtZero: true,
+        ticks: {
+          stepSize: 10
+        }
+      }
+    }
+  }
+});
+
+// 2. 상태별 분포 (도넛 차트)
+const statusCtx = document.getElementById('statusChart').getContext('2d');
+new Chart(statusCtx, {
+  type: 'doughnut',
+  data: {
+    labels: {{ status_chart.labels | tojson }},
+    datasets: [{
+      label: '작업지시 건수',
+      data: {{ status_chart.data | tojson }},
+      backgroundColor: [
+        'rgba(255, 99, 132, 0.6)',
+        'rgba(54, 162, 235, 0.6)',
+        'rgba(255, 206, 86, 0.6)',
+        'rgba(75, 192, 192, 0.6)',
+        'rgba(153, 102, 255, 0.6)',
+        'rgba(255, 159, 64, 0.6)'
+      ],
+      borderWidth: 1
+    }]
+  },
+  options: {
+    ...commonOptions,
+  }
+});
+
+// 3. 공정별 평균 작업시간 (수평 막대 차트)
+const operationCtx = document.getElementById('operationChart').getContext('2d');
+new Chart(operationCtx, {
+  type: 'bar',
+  data: {
+    labels: {{ operation_chart.labels | tojson }},
+    datasets: [{
+      label: '평균 작업시간 (분)',
+      data: {{ operation_chart.data | tojson }},
+      backgroundColor: 'rgba(255, 206, 86, 0.6)',
+      borderColor: 'rgba(255, 206, 86, 1)',
+      borderWidth: 1
+    }]
+  },
+  options: {
+    ...commonOptions,
+    indexAxis: 'y',
+    scales: {
+      x: {
+        beginAtZero: true
+      }
+    }
+  }
+});
+
+// 4. 설비별 작업 건수 (수평 막대 차트)
+const equipmentCtx = document.getElementById('equipmentChart').getContext('2d');
+new Chart(equipmentCtx, {
+  type: 'bar',
+  data: {
+    labels: {{ equipment_chart.labels | tojson }},
+    datasets: [{
+      label: '작업 건수',
+      data: {{ equipment_chart.data | tojson }},
+      backgroundColor: 'rgba(75, 192, 192, 0.6)',
+      borderColor: 'rgba(75, 192, 192, 1)',
+      borderWidth: 1
+    }]
+  },
+  options: {
+    ...commonOptions,
+    indexAxis: 'y',
+    scales: {
+      x: {
+        beginAtZero: true
+      }
+    }
+  }
+});
+
+// 5. 일별 생산량 추이 (선 차트)
+const dailyCtx = document.getElementById('dailyChart').getContext('2d');
+new Chart(dailyCtx, {
+  type: 'line',
+  data: {
+    labels: {{ daily_chart.labels | tojson }},
+    datasets: [{
+      label: '생산량 (개)',
+      data: {{ daily_chart.data | tojson }},
+      backgroundColor: 'rgba(153, 102, 255, 0.2)',
+      borderColor: 'rgba(153, 102, 255, 1)',
+      borderWidth: 2,
+      fill: true,
+      tension: 0.4
+    }]
+  },
+  options: {
+    ...commonOptions,
+    scales: {
+      y: {
+        beginAtZero: true
+      }
+    }
+  }
+});
+
+// 6. 편차율 분포 (막대 차트)
+const deviationCtx = document.getElementById('deviationChart').getContext('2d');
+new Chart(deviationCtx, {
+  type: 'bar',
+  data: {
+    labels: {{ deviation_chart.labels | tojson }},
+    datasets: [{
+      label: '빈도',
+      data: {{ deviation_chart.data | tojson }},
+      backgroundColor: 'rgba(255, 99, 132, 0.6)',
+      borderColor: 'rgba(255, 99, 132, 1)',
+      borderWidth: 1
+    }]
+  },
+  options: {
+    ...commonOptions,
+    scales: {
+      y: {
+        beginAtZero: true
+      }
+    },
+    plugins: {
+      legend: {
+        display: false
+      }
+    }
+  }
+});
+</script>
+
+{% endblock %}

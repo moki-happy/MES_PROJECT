@@ -1,0 +1,51 @@
+services:
+  server:
+    build:
+      context: ./app               # Dockerfile 위치
+      dockerfile: Dockerfile
+    container_name: fastapi-server
+    ports:
+      - "8000:8000"                # 호스트:컨테이너 포트 매핑
+    volumes:
+      - ./app:/app                 # 호스트 App 폴더를 컨테이너 /app에 마운트
+    depends_on:                    # 실행 의존성 
+      - db                         # db 컨테이너가 실행된 이후 실행    
+    env_file:
+      - .env                       # 환경 변수
+
+  db:
+    image: ankane/pgvector:v0.5.1
+    container_name: postgres-db
+    restart: always                # 실패 시 자동 복구
+    ports:
+      - "5432:5432"                # 호스트:컨테이너 포트 매핑
+    volumes:
+      - pgdata:/var/lib/postgresql/data  # 데이터 유지용 볼륨 (DB 파일 저장) 그니까 호스트 즉, 밖에서 저장해놓기 위함
+    env_file:
+      - .env                       # 환경 변수
+  
+  scada:
+    build:
+      context: ./scada
+      dockerfile: Dockerfile
+    container_name: scada
+    depends_on:
+      - server
+    environment:
+      - SERVER_URL=http://server:8000
+      - INTERVAL=10
+    restart: unless-stopped
+  
+  ollama:
+    image: ollama/ollama
+    container_name: ollama-server
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: always
+
+
+volumes:
+  pgdata:                          # pgdata 볼륨 정의
+  ollama_data:

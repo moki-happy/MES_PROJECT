@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}기계부품 분류{% endblock %}
+
+{% block content %}
+<div class="container my-5">
+    <h3 class="mb-4 fw-bold">기계부품 분류</h3>
+    <div class="mb-4">
+        <input type="file" id="file-input" webkitdirectory directory multiple accept="image/*"/>
+        <button id="upload-button" class="btn btn-primary" disabled>
+            폴더 업로드
+        </button>
+        <p id="upload-status" class="text-muted mt-2 small">
+            이미지 폴더를 선택해주세요.
+        </p>
+    </div>
+
+    <div id="image-grid" class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-3"></div>
+    <div id="empty-message" class="text-center text-muted py-5 d-none">
+        검사를 시작하려면 폴더를 업로드하세요.
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+<script>
+    
+    // DOM 요소
+    const uploadButton = document.getElementById('upload-button');
+    const fileInput = document.getElementById('file-input');
+    const uploadStatus = document.getElementById('upload-status');
+    const imageGrid = document.getElementById('image-grid');
+    const emptyMessage = document.getElementById('empty-message');
+
+    let model = null;
+    let isLoading = false;
+    const CLASS_LABELS = ['bolt', 'locatingpin', 'nut', 'washer'];
+    const MODEL_URL = '/static/aug_cnn_model/model.json';
+
+    // 모델 로드
+    const loadModel = async () => {
+        try {
+            model = await tf.loadGraphModel(MODEL_URL);
+        } catch (error) {
+            console.error('모델 로드 실패:', error);
+            alert('모델 로드 실패.');
+        }
+    };
+    
+    // 이미지 전처리 및 예측
+    const predictImage = (imageFile) => {
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const img = new Image();
+                img.onload = async () => {
+                    let tensor = null;
+                    let prediction = null;
+                    let predictedClass = '에러';
+                    try {
+                        tensor = tf.browser.fromPixels(img)
+                            .resizeNearestNeighbor([224, 224])
+                            .toFloat()
+                            .div(255.0)
+                            .expandDims(0);
+
+                        prediction = model.predict(tensor);
+                        const probabilities = await prediction.data();
+                        const predictedClassIndex = probabilities.indexOf(Math.max(...probabilities));
+                        predictedClass = CLASS_LABELS[predictedClassIndex];
+
+                    } catch (error) {
+                        console.error('예측 실패:', error);
+                    } finally {
+                        if (tensor) tensor.dispose();
+                        if (prediction) prediction.dispose();
+                        resolve({
+                            file: imageFile,
+                            preview: e.target.result,
+                            predictedClass: predictedClass
+                        });
+                    }
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(imageFile);
+        });
+    };
+
+    // 결과 카드 HTML 생성
+    const createResultCard = (img) => {      
+        return `
+            <div class="col">
+                <div class="card shadow-sm h-100">
+                    <img src="${img.preview}" class="card-img-top p-2" alt="${img.file.name}" style="height: 150px; object-fit: contain;">
+                    <div class="card-body text-center">
+                        <p class="card-text text-muted small mb-1 text-truncate" title="${img.file.name}">
+                            ${img.file.name}
+                        </p>
+                        <h6 class="card-title fw-bold mb-0">
+                            ${img.predictedClass}
+                        </h6>
+                    </div>
+                </div>
+            </div>
+        `;
+    };
+
+    // 이벤트 핸들러: 폴더 업로드
+    const handleFolderUpload = async (e) => {
+        const files = Array.from(e.target.files).filter(file => file.type.startsWith('image/'));
+
+        if (files.length === 0 || isLoading || !model) return;
+
+        isLoading = true;
+        imageGrid.innerHTML = '';
+        emptyMessage.classList.add('d-none');
+        uploadButton.disabled = true;
+        uploadButton.textContent = '처리 중...';
+        uploadStatus.textContent = `${files.length}개 파일 처리 중...`;
+
+        try {
+            const predictions = await Promise.all(files.map(file => predictImage(file)));
+            const resultsHtml = predictions.map(createResultCard).join('');
+            imageGrid.innerHTML = resultsHtml;
+        } catch (error) {
+            console.error('처리 오류:', error);
+        } finally {
+            isLoading = false;
+            uploadButton.disabled = false;
+            uploadButton.textContent = '폴더 업로드';
+            uploadStatus.textContent = `${files.length}개 파일 처리 완료.`;
+            fileInput.value = null; 
+        }
+    };
+
+    // 초기화
+    document.addEventListener('DOMContentLoaded', () => {
+        uploadButton.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', handleFolderUpload);
+        loadModel();
+    });
+</script>
+{% endblock %}

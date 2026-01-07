@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}AI SQL Query{% endblock %}
+
+{% block content %}
+<h2>Natural Language → SQL Query</h2>
+
+<!-- 자연어 입력 폼 -->
+<form action="/ai_chat/sql" method="post" style="margin-bottom: 30px;">
+  
+  <label for="model">Model:</label>
+  <select name="model" id="model">
+    <option value="gpt" {% if selected_model == 'gpt' %}selected{% endif %}>GPT</option>
+    <option value="gemini" {% if selected_model == 'gemini' %}selected{% endif %}>Gemini</option>
+    <option value="qwen2.5:7b" {% if selected_model == 'qwen2.5:7b' %}selected{% endif %}>Qwen</option>
+    <option value="gemma3:4b" {% if selected_model == 'gemma3:4b' %}selected{% endif %}>Gemma</option>
+  </select>
+
+  <input type="text" name="user_input" placeholder="예: 가장 최근 주문 보여줘" style="width: 350px;" required />
+  <button type="submit">Generate SQL & Execute</button>
+</form>
+
+<!-- 사용자가 입력한 자연어 -->
+{% if user_input %}
+  <div style="margin-top: 20px;">
+    <strong>You:</strong> {{ user_input }}
+  </div>
+{% endif %}
+
+<!-- LLM이 생성한 SQL -->
+{% if generated_sql %}
+  <div style="margin-top: 20px;">
+    <strong>Generated SQL:</strong>
+    <pre style="background: #f5f5f5; padding: 10px; border-radius: 5px;">{{ generated_sql }}</pre>
+  </div>
+{% endif %}
+
+<!-- 오류 메시지 -->
+{% if error %}
+  <div style="color: red; margin-top: 20px;">
+    <strong>Error:</strong> {{ error }}
+  </div>
+{% endif %}
+
+<!-- SQL 결과 출력 -->
+{% if result and result.success %}
+  <div style="margin-top: 30px;">
+    <strong>Query Result:</strong>
+    <table border="1" cellpadding="6" cellspacing="0" style="margin-top: 10px; width: 100%; border-collapse: collapse;">
+      <thead>
+        <tr>
+          {% for col in result.columns %}
+            <th>{{ col }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+
+      <tbody>
+        {% for row in result.rows %}
+        <tr>
+          {% for cell in row %}
+            <td>{{ cell }}</td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+
+{% endblock %}
